@@ -1,0 +1,7 @@
+interface:
+  display_name: "dfin.pro Portfolio Import"
+  short_description: "Turn broker holdings reports into a dfin.pro portfolio upload."
+  brand_color: "#2563EB"
+  default_prompt: "Use $dfin-portfolio-import to convert this broker holdings report into the dfin.pro portfolio import format."
+policy:
+  allow_implicit_invocation: true
