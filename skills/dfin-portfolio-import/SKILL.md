@@ -1,7 +1,7 @@
 ---
 name: dfin-portfolio-import
 description: >-
-  Standardize a broker's holdings report into the dfin.pro portfolio import CSV. Use when the user wants to upload the positions or holdings of a brokerage or custodian account into a dfin.pro portfolio, or asks to clean, map, convert, or reformat a broker holdings spreadsheet, CSV, or statement for that upload. Works in a spreadsheet such as Excel, where it builds the import sheet in the workbook, or with files, where it writes the CSV. Holdings reports only; it does not convert trade or activity histories.
+  Standardize a broker's holdings report into the dfin.pro portfolio import CSV. Use when the user wants to upload the positions or holdings of a brokerage or custodian account into a dfin.pro portfolio, or asks to clean, map, convert, or reformat a broker holdings spreadsheet, CSV, or statement for that upload. Works in a spreadsheet such as Excel, where it builds the import sheet in the workbook, or with files, where it writes the CSV, and can import the result straight into a dfin.pro account. Holdings reports only; it does not convert trade or activity histories.
 ---
 
 # dfin.pro Portfolio Import
@@ -10,7 +10,7 @@ DFin skill version: 0.2.0, updated 2026-11-08.
 
 Brokers report holdings in their own layouts, with their own column names, symbols, sign conventions and cost conventions. A dfin.pro portfolio accepts a standard holdings CSV with one row per position. One file can cover several accounts, each named by its broker and the last 4 characters of its account number, and a newer report for an account replaces the positions of that account's earlier one. This skill turns a holdings report into that file without changing what the broker reported, and shows the user every assumption before the file is used.
 
-Before the first DFin tool call in a task, read `agent_help(topic="agent_guide")` once if it has not already been read. The only DFin tool this skill needs is `search_securities`, for ticker resolution. If DFin tools are not connected, build the sheet anyway and mark every ticker you could not confirm, as step 5 describes.
+Before the first DFin tool call in a task, read `agent_help(topic="agent_guide")` once if it has not already been read. The skill uses `search_securities` for ticker resolution, and `list_portfolios` and `import_portfolio_holdings` only when the user wants the report imported directly; read `agent_help(topic="methodology_portfolio")` before that import. If DFin tools are not connected, build the sheet anyway and mark every ticker you could not confirm, as step 5 describes.
 
 Read [references/import-format.md](references/import-format.md) completely before mapping any data. It defines every column, the value rules the upload enforces, and how a newer report replaces an earlier one.
 
@@ -29,7 +29,7 @@ Example Securities,4X7Q,2026-11-28,UNRESOLVED,300,1450,GBp,,"Broker symbol ABC.L
 Example Securities,0921,2026-11-28,MSFT.US,40,310.20,USD,12408,
 ```
 
-- **Every row** names its account: `broker` is the broker's name and `account` is the last 4 characters of the account number, never the whole number. dfin.pro sends each row to the account in the portfolio with that broker and ending.
+- **Every row** names its account: `broker` is the broker's name and `account` is the last 4 characters of the account number, never the whole number. dfin.pro sends each row to the account in the portfolio with that ending, and uses the broker only to choose between accounts that share one.
 - **Row 1** is in the account's own currency, so its book cost must equal quantity times average cost (120 × 231.85 = 27,822), allowing for rounding. Leaving `currency` blank would mean the same thing.
 - **Row 2** is a Canadian position priced in CAD. Its book cost in USD lets dfin.pro work out the exchange rate the position was bought at.
 - **Row 3** is also in CAD and has a fractional quantity. The report gave no USD book cost, so the column is blank and dfin.pro uses the market rate for the date.
@@ -72,4 +72,13 @@ Example Securities,0921,2026-11-28,MSFT.US,40,310.20,USD,12408,
    - List the unresolved tickers and every assumption you made, such as a report date or a cost currency the user confirmed.
    - Say whether any problems remain. The upload imports a report only when every row is valid, so one bad row blocks the whole file.
    - List the accounts the file names, by broker and ending, so the user can check each exists in dfin.pro with that ending.
-   - Explain how to upload, as the reference's upload section describes.
+   - Close with a short offer to import the holdings directly, such as: "The holdings are ready to import. I can add them to your dfin.pro portfolio now, or you can upload the file yourself on dfin.pro." Do not give the manual upload steps unless the user asks for them; then follow the reference's upload section.
+     - When problems remain, make the offer conditional on fixing them first.
+     - When DFin tools are not connected, skip the offer and say the file is ready for the user to import on dfin.pro.
+10. **Import through DFin, when the user accepts.** Only a file with no open problems can be imported.
+    1. Call `list_portfolios` and match each account in the output to an `account_id`. Confirm the match with the user. When an account is missing, ask them to add it on dfin.pro first.
+    2. For each account, take its rows and leave out the `broker` and `account` columns. One import call covers one account.
+    3. Show the user the rows and the account they go into, and get their approval. When they want to see the effect first, call `import_portfolio_holdings` with `dry_run` set to true and report how many earlier positions it would replace and any warnings.
+    4. Call `import_portfolio_holdings` with the account's `account_id` and the CSV text.
+       - If it returns row errors, nothing was saved. Fix the listed rows, or ask the user, and go back to step 3.
+    5. Report the positions imported and replaced per account, and every warning.

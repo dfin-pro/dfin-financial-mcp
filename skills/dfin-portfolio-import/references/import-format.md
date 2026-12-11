@@ -8,7 +8,7 @@ Write the header row with exactly these names, in this order. Include every colu
 
 | Column | Required | Value |
 | --- | --- | --- |
-| `broker` | No | The broker's name, such as `RBC Direct Investing`. Narrows the account match; blank means any broker. |
+| `broker` | No | The broker's name, such as `RBC Direct Investing`. Picks between accounts that share an ending; blank means any broker. |
 | `account` | Yes, unless both account columns are left out | Last 4 letters or digits of the account number, such as `4X7Q`. Never the whole number. |
 | `date` | Yes | Report date, as `YYYY-MM-DD`. Use the same date on every row. |
 | `ticker` | Yes | DFin ticker in `TICKER.EXCHANGE` form, such as `MSFT.US` or `SOXX.US`. Stocks and ETFs only. |
@@ -29,10 +29,10 @@ Write the header row with exactly these names, in this order. Include every colu
 
 ## Account rules
 
-- dfin.pro matches a row to an account by the last 4 letters or digits of the account number, ignoring spaces, hyphens and case, and by the broker name when one is given, ignoring spacing, punctuation and case. Each account in dfin.pro stores only its own last 4 characters, so the user must enter them on each account before uploading.
+- dfin.pro matches a row to an account by the last 4 letters or digits of the account number, ignoring spaces, hyphens and case. Each account in dfin.pro stores only its own last 4 characters, so the user must enter them on each account before uploading.
 - Every row needs an `account` value when the column is present. A row that matches no account, or several, is rejected.
-- Fill `broker` whenever the report names the broker. It tells apart two accounts with the same ending, and catches a report loaded into the wrong broker's account. It must be the same name the user gave the account's institution in dfin.pro, so ask the user when the two may differ, such as `RBC` against `RBC Direct Investing`.
-- Without the two columns, the file is uploaded into one account the user chooses on the page, so it must hold only that account's positions.
+- Fill `broker` whenever the report names the broker. It tells apart two accounts with the same ending, compared ignoring spacing, punctuation and case. When the name differs from the broker the account sits under in dfin.pro, such as `RBC` against `RBC Direct Investing`, the preview shows a warning and the user can still import.
+- Without the two columns, the file is uploaded into one account the user chooses on the page, so it must hold only that account's positions. When the user chooses an account and the file does have the columns, every row goes into that account, and the preview warns about any row whose account number or broker names a different account.
 
 ## Position rules
 
@@ -69,16 +69,19 @@ Before reporting back, confirm that:
 
 ## Upload
 
-Tell the user how to finish:
+The skill offers to import the file through DFin and only mentions that a manual import is possible. Give these steps only when the user asks how to import the file themselves:
 
 1. **Fix the open items.** Replace each `UNRESOLVED` ticker, or delete its row. The upload refuses the whole report while any row is invalid.
 2. **Save the CSV.**
    - In Excel, select the import sheet, then choose File, then Save a Copy (or Save As), and pick `CSV UTF-8 (Comma delimited)`. Excel saves only the selected sheet, so repeat this for each account's sheet.
    - Where the system's list separator is a semicolon, check that the saved file uses commas.
-3. **Set up the accounts.** On dfin.pro, open Portfolios and choose the portfolio. Add each account the file names if it does not exist yet, and enter the last 4 characters of its account number on the account, with its broker as the institution. The import never creates accounts.
-4. **Preview the upload.** In the Import CSV panel, choose the file.
-   - When the file has `broker` and `account` columns, choose Accounts named in the file.
+3. **Set up the accounts.** On dfin.pro, open Portfolios, then the Brokers and accounts tab. Add the broker if it is not there yet, then add each account the file names under it, with the last 4 characters of its account number. The import never creates brokers or accounts.
+4. **Preview the upload.** On the Import tab, choose where the file goes and the file itself.
+   - When the file has `broker` and `account` columns for one broker's accounts, choose All accounts at that broker.
+   - When it covers accounts at more than one broker, choose Accounts named in the file.
    - Otherwise choose the account the file is for.
 
    Then select Preview. The preview lists any rejected rows by row number, and for each account how many positions it gets and how many earlier report positions it replaces.
 5. **Import.** Select Import to save the positions.
+
+When the user accepts the import through DFin, follow step 10 of the skill: one `import_portfolio_holdings` call per account, without the `broker` and `account` columns. The tool applies the same rules: every row must pass, and the report replaces the account's earlier report.
