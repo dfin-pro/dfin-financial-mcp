@@ -14,7 +14,7 @@ Source-grounded company **SEC filings**, **financial statements**, **ratios**, *
 - **The `dfin-semantic-screener` skill** - runs a quantitative screen and then searches filing or transcript evidence across up to 100 selected stocks.
 - **The `dfin-note` skill** - saves completed financial research or material news as structured private notes with research or news categories and source relationships.
 - **The `dfin-daily-filing-monitor` skill** - scans recent SEC filings for a requested theme or corporate event and presents an enriched briefing or dashboard.
-- **The `dfin-portfolio-import` skill** - standardizes a holdings report from any broker into the dfin.pro portfolio import CSV, in Excel or as a file, with tickers resolved and every assumption listed, and can import it into a dfin.pro account when asked.
+- **The `dfin-portfolio-import` skill** - standardizes a holdings report from any broker, cash balances included, into the dfin.pro portfolio import CSV, in Excel or as a file, with tickers resolved and every assumption listed, and can import it into a dfin.pro account when asked.
 - **Codex and Claude packaging** - both plugin formats bundle the OAuth-enabled MCP connection, alongside agent-facing docs links.
 
 ## Setup

@@ -1,6 +1,6 @@
 # dfin.pro portfolio import format
 
-The dfin.pro portfolio upload reads a holdings CSV covering one or more accounts. Each row is one position an account held on the report date. The upload checks every row before it saves anything, and it imports the report only when every row passes, so a file built to these rules goes through in one pass.
+The dfin.pro portfolio upload reads a holdings CSV covering one or more accounts. Each row is one position an account held on the report date, or the account's cash in one currency. The upload checks every row before it saves anything, and it imports the report only when every row passes, so a file built to these rules goes through in one pass.
 
 ## Columns
 
@@ -11,11 +11,11 @@ Write the header row with exactly these names, in this order. Include every colu
 | `broker` | No | The broker's name, such as `RBC Direct Investing`. Picks between accounts that share an ending; blank means any broker. |
 | `account` | Yes, unless both account columns are left out | Last 4 letters or digits of the account number, such as `4X7Q`. Never the whole number. |
 | `date` | Yes | Report date, as `YYYY-MM-DD`. Use the same date on every row. |
-| `ticker` | Yes | DFin ticker in `TICKER.EXCHANGE` form, such as `MSFT.US` or `SOXX.US`. Stocks and ETFs only. |
-| `quantity` | Yes | Position size in shares. Positive for a long position, negative for a short one, never zero. Fractional shares are fine. |
-| `average_cost` | Yes | Average cost per share in the trade currency, zero or more, including purchase costs. |
-| `currency` | No | ISO code of the currency the average cost is in, such as `USD`, `CAD` or `GBp`. Blank means the account's base currency. |
-| `book_cost_account_currency` | No | Total cost of the position in the account's base currency, zero or more. Blank when the report does not give it. |
+| `ticker` | Yes | DFin ticker in `TICKER.EXCHANGE` form, such as `MSFT.US` or `SOXX.US`. Stocks and ETFs only. `CASH` for a cash row. |
+| `quantity` | Yes | Position size in shares. Positive for a long position, negative for a short one, never zero. Fractional shares are fine. For a `CASH` row, the cash balance. |
+| `average_cost` | Yes, except on `CASH` rows | Average cost per share in the trade currency, zero or more, including purchase costs. Blank on a `CASH` row. |
+| `currency` | No | ISO code of the currency the average cost is in, such as `USD`, `CAD` or `GBp`. For a `CASH` row, the currency of the cash. Blank means the account's base currency. |
+| `book_cost_account_currency` | No | Total cost of the position in the account's base currency, zero or more. Blank when the report does not give it, and always blank on a `CASH` row. |
 | `memo` | No | Short label for the position, at most 200 characters. |
 
 ## Value rules
@@ -48,9 +48,20 @@ Write the header row with exactly these names, in this order. Include every colu
 - Closed positions, with a quantity of zero, are left out.
 - `memo` may say where the position came from, for example `From <broker> holdings report`.
 
+## Cash rules
+
+- Each currency of cash an account holds is one row with the ticker `CASH`. The balance goes in `quantity`, its currency in `currency`, and `average_cost` and `book_cost_account_currency` stay blank.
+- The balance is negative when the account owes the broker, such as a margin debit, and is never zero. Leave out a currency with no cash.
+- Each currency appears once per account. Add together the cash, sweep and settlement lines the report shows for one currency of one account into one row.
+- Cash is in whole currency units: `GBP`, never `GBp`, even when the account holds UK shares priced in pence.
+- A money-market fund that `search_securities` resolves to a ticker is a position, not cash. A sweep or deposit balance with no ticker is cash.
+- Use the settled or available cash balance the report gives for the report date. When it shows several balances, such as trade-date and settlement-date cash, ask the user which one to use.
+
 ## Repeat uploads
 
-- A holdings report describes each of its accounts on its date. Uploading a newer report replaces the positions loaded from earlier reports for every account the new report covers. Accounts it does not cover keep their positions.
+- A holdings report describes each of its accounts on its date. Uploading a newer report replaces the positions and cash loaded from earlier reports for every account the new report covers. Accounts it does not cover keep their positions and cash.
+- A report without `CASH` rows for an account removes the cash an earlier report gave it. The preview warns when that happens, so check whether the account really holds no cash.
+- Deposits, withdrawals, dividends and trades the user recorded after the report date keep moving the account's cash from the report's balance.
 - Trades the user entered by hand or loaded from a trade file stay as they are. If the account already has such trades for the same securities, the preview warns that the shares would be counted twice; the user decides which to keep.
 - Uploading the same report again replaces it with itself, so it is safe.
 
@@ -59,11 +70,12 @@ Write the header row with exactly these names, in this order. Include every colu
 Before reporting back, confirm that:
 
 - The header row matches the column list exactly.
-- Every row has the report date in `YYYY-MM-DD` form, a non-zero quantity and an average cost of zero or more.
+- Every row has the report date in `YYYY-MM-DD` form, a non-zero quantity and, except on `CASH` rows, an average cost of zero or more.
+- Every `CASH` row has blank `average_cost` and `book_cost_account_currency`, a whole-unit currency, and appears once per currency per account.
 - Every ticker came from `search_securities`, or the row is marked `UNRESOLVED` and listed.
 - Every row has an `account` value of at most 4 letters or digits, or the file leaves out both account columns and holds one account only.
 - Each security appears once per account.
-- Line counts add up: positions written plus lines left out equals the position lines in the source, counting combined lots once.
+- Line counts add up: positions written plus lines left out equals the position lines in the source, counting combined lots once, and every cash or sweep line of the source is in a `CASH` row.
 - Every UK share has the currency `GBp`, with its average cost in pence.
 - For each position in the account's currency whose report gives a book cost, quantity times average cost matches it, allowing for rounding.
 
@@ -81,7 +93,7 @@ The skill offers to import the file through DFin and only mentions that a manual
    - When it covers accounts at more than one broker, choose Accounts named in the file.
    - Otherwise choose the account the file is for.
 
-   Then select Preview. The preview lists any rejected rows by row number, and for each account how many positions it gets and how many earlier report positions it replaces.
-5. **Import.** Select Import to save the positions.
+   Then select Preview. The preview lists any rejected rows by row number, and for each account how many positions and cash lines it gets and how many earlier ones it replaces.
+5. **Import.** Select Import to save the positions and cash.
 
 When the user accepts the import through DFin, follow step 10 of the skill: one `import_portfolio_holdings` call per account, without the `broker` and `account` columns. The tool applies the same rules: every row must pass, and the report replaces the account's earlier report.
