@@ -96,4 +96,4 @@ The skill offers to import the file through DFin and only mentions that a manual
    Then select Preview. The preview lists any rejected rows by row number, and for each account how many positions and cash lines it gets and how many earlier ones it replaces.
 5. **Import.** Select Import to save the positions and cash.
 
-When the user accepts the import through DFin, follow step 10 of the skill: one `import_portfolio_holdings` call per account, without the `broker` and `account` columns. The tool applies the same rules: every row must pass, and the report replaces the account's earlier report.
+When the user approves the import through DFin, follow step 11 of the skill: one `import_portfolio_holdings` call per account matched in step 9, without the `broker` and `account` columns. The tool applies the same rules: every row must pass, and the report replaces the account's earlier report.

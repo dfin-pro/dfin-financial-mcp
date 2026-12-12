@@ -10,7 +10,7 @@ DFin skill version: 0.2.0, updated 2026-12-11.
 
 Brokers report holdings in their own layouts, with their own column names, symbols, sign conventions and cost conventions. A dfin.pro portfolio accepts a standard holdings CSV with one row per position and one `CASH` row for each currency of cash an account holds. One file can cover several accounts, each named by its broker and the last 4 characters of its account number, and a newer report for an account replaces the positions and cash of that account's earlier one. This skill turns a holdings report into that file without changing what the broker reported, and shows the user every assumption before the file is used.
 
-Before the first DFin tool call in a task, read `agent_help(topic="agent_guide")` once if it has not already been read. The skill uses `search_securities` for ticker resolution, and `list_portfolios` and `import_portfolio_holdings` only when the user wants the report imported directly; read `agent_help(topic="methodology_portfolio")` before that import. If DFin tools are not connected, build the sheet anyway and mark every ticker you could not confirm, as step 5 describes.
+Before the first DFin tool call in a task, read `agent_help(topic="agent_guide")` once if it has not already been read. The skill uses `search_securities` for ticker resolution, `list_portfolios` to find the dfin.pro account for each account in the report, and `import_portfolio_holdings` to check the finished report with a dry run and, once the user approves, to import it. Read `agent_help(topic="methodology_portfolio")` before the first portfolio tool call. If DFin tools are not connected, build the sheet anyway and mark every ticker you could not confirm, as step 5 describes.
 
 Read [references/import-format.md](references/import-format.md) completely before mapping any data. It defines every column, the value rules the upload enforces, and how a newer report replaces an earlier one.
 
@@ -53,7 +53,7 @@ Example Securities,0921,2026-11-28,CASH,-850,,USD,,Margin debit
    - If the data mixes both, use only the holdings section and say so.
 3. **Identify the accounts.**
    - When the report shows account numbers, fill `broker` with the broker's name and `account` with the last 4 letters or digits of each row's account number. Keep every account in the one output. Never write a whole account number.
-   - When it shows no account numbers, ask the user which account each section belongs to and its last 4 characters. If they would rather not say, leave out the `broker` and `account` columns and produce one output per account, named after it; each is then uploaded to the account the user chooses.
+   - When it shows no account numbers, call `list_portfolios` and ask the user which of their dfin.pro accounts each section belongs to, offering the accounts at that broker by label and ending. Use the chosen account's `account_number_ending` as the `account` value. When the chosen account has no ending, or the user would rather not use it, leave out the `broker` and `account` columns and produce one output per account, named after it, and keep its `account_id` for step 9.
 4. **Map the columns.** Match each broker column to a DFin column using the reference. Show the user the mapping as a short list (broker column to DFin column) before converting, and ask about any column whose meaning or currency is unclear. Do not guess units, currencies or signs from the size of the numbers.
 5. **Resolve tickers.** Every ticker must be a DFin ticker in `TICKER.EXCHANGE` form, such as `MSFT.US`.
    - Look up each distinct broker symbol, together with the security name the report gives, with `search_securities`. Use the ticker the tool returns.
@@ -75,22 +75,27 @@ Example Securities,0921,2026-11-28,CASH,-850,,USD,,Margin debit
    - In a spreadsheet, create a sheet named `DFin import` (or `DFin import - <account>` for each account when the account columns are left out). Put the header row in row 1 in the reference's column order, with one position per row below it. Format the date column as text and keep numbers free of thousands separators and currency symbols.
    - With files, write a UTF-8 CSV with a comma separator and the same header row.
 8. **Check the result.** Run every check in the reference's checklist and fix what you can from the source data. What cannot be fixed stays visible: the row is kept with its problem, and the problem is listed for the user.
-9. **Report back.**
-   - Give the number of positions and cash rows written per account, and the lines left out grouped by reason.
-   - List the unresolved tickers and every assumption you made, such as a report date or a cost currency the user confirmed.
-   - Say whether any problems remain. The upload imports a report only when every row is valid, so one bad row blocks the whole file.
-   - List the accounts the file names, by broker and ending, so the user can check each exists in dfin.pro with that ending.
-   - Close with a short offer to import the holdings directly, such as: "The holdings are ready to import. I can add them to your dfin.pro portfolio now, or you can upload the file yourself on dfin.pro." Do not give the manual upload steps unless the user asks for them; then follow the reference's upload section.
-     - When problems remain, make the offer conditional on fixing them first.
-     - When DFin tools are not connected, skip the offer and say the file is ready for the user to import on dfin.pro.
-10. **Import through DFin, when the user accepts.** Only a file with no open problems can be imported.
-    1. Call `list_portfolios` and match each account in the output to an `account_id` by its `account_number_ending`, which must equal the output's `account` value. Tell the user which dfin.pro account each ending matched.
-       - When no account has that ending, or several do at the same broker, do not choose by label, broker or currency. Ask the user which account it is, and suggest entering the ending on that account on dfin.pro.
-       - When an account is missing, ask them to add it on dfin.pro first.
-    2. For each account, take its rows and leave out the `broker` and `account` columns. One import call covers one account.
-    3. Show the user the rows and the account they go into, and get their approval. When they want to see the effect first, call `import_portfolio_holdings` with `dry_run` set to true and report how many earlier positions and cash lines it would replace and any warnings.
-    4. Call `import_portfolio_holdings` with the account's `account_id` and the CSV text.
-       - If it returns row errors, nothing was saved. Fix the listed rows, or ask the user, and go back to step 3.
-    5. Report the positions and cash lines imported and replaced per account, and every warning. A warning that the import removes cash means the account's earlier report had cash and this one has none; tell the user.
+9. **Match the accounts and check the import.** Do this before reporting, so the report states facts rather than asking the user to check. Both calls only read; neither saves anything. When DFin tools are not connected, skip to step 10.
+   1. Call `list_portfolios`. For each account in the output, find the dfin.pro accounts whose `account_number_ending` equals its `account` value, ignoring case.
+      - An output without account columns already has the `account_id` the user chose in step 3.
+      - One account matches: use its `account_id`. Do not ask the user to confirm it.
+      - Several match: keep the ones whose broker matches the report's broker. If more than one remains, list them for the user in step 10 and ask which to use.
+      - None matches: look for an account at the same broker with a blank `account_number_ending`. Name it in step 10 as the likely account, but do not use it until the user confirms it and adds the ending on dfin.pro, then call `list_portfolios` again. When there is no such account, the account must be added on dfin.pro first.
+   2. For each matched account with no open problems, call `import_portfolio_holdings` with its `account_id`, its rows without the `broker` and `account` columns, and `dry_run` set to true.
+      - Row errors mean the import would fail. Fix what you can from the source data and run the dry run again; list the rest as open problems.
+      - Keep the counts of positions and cash lines it would replace, and every warning, for the report.
+10. **Report back.**
+    - Give the number of positions and cash rows written per account, and the lines left out grouped by reason.
+    - List the unresolved tickers and every assumption you made, such as a report date or a cost currency the user confirmed.
+    - For each account, name the dfin.pro account it matched, such as "BMO 6485 → RRSP (CAD)", with what the dry run found: positions and cash lines it would replace, and each warning. Never tell the user to check that an account exists when `list_portfolios` has already answered it.
+    - For an account that matched nothing, or more than one, say so plainly and ask the one question that resolves it, such as which account to use or whether to add the ending 6485 to the BMO RRSP account.
+    - Say whether any problems remain. The upload imports a report only when every row is valid, so one bad row blocks the whole file.
+    - Close by asking for approval to import, such as: "Everything checks out. Import these holdings into your dfin.pro accounts now? You can also upload the file yourself on dfin.pro." Do not give the manual upload steps unless the user asks for them; then follow the reference's upload section.
+      - When some accounts are ready and others are not, offer to import the ready ones now.
+      - When DFin tools are not connected, skip the offer, list the accounts the file names by broker and ending, and say the file is ready to upload on dfin.pro.
+11. **Import, when the user approves.** Use the accounts matched in step 9 without looking them up again.
+    1. For each approved account, call `import_portfolio_holdings` with its `account_id` and the same CSV text as its dry run.
+       - If it returns row errors, nothing was saved for that account. Fix the listed rows, or ask the user, then run its dry run again and report before importing.
+    2. Report the positions and cash lines imported and replaced per account, and every warning. A warning that the import removes cash means the account's earlier report had cash and this one has none; tell the user.
 
 When the user later wants only to correct an account's cash, not import a new report, record it with `record_portfolio_trade` using `cash_adjustment` and `set_balance`, as `methodology_portfolio` describes.
